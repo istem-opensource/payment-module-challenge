@@ -1,0 +1,205 @@
+I-STEM PayBridge sandbox demonstration
+mock I-STEM sandbox : http://127.0.0.1:8900
+PayBridge API       : http://127.0.0.1:8800   (OpenAPI at /docs)
+
+==============================================================================
+1. FBR retrieval and validation
+==============================================================================
+  GET /v1/fbr/9999000123
+    HTTP 200  {"fbr": {"fbr_number": "9999000123", "request_id": 100123, "bkg_confirmation_id": 200456, "cust_inst_id": 42, "equip_id": 1001, "res_usr_id": 7781, "user_cat": "EXTERNAL_ACADEMIC", "fbr_stage": "SLOT_ALLOCATED", "invoice_info": "REGULAR", "user_gstin": "", "rate_per_unit": "250.00", "usage_units": "4", "usage_amount": "1000.00", "additional_amount": "0.00", "other_amount": "0.00", "discount_amount": "0.00", "base_amount": "1000.00", "gst_type": "INTRASTATE", "cgst_rate": "9.00", "cgst_amount": "90.00", "sgst_rate": "9.00", "sgst_amount": "90.00", "igst_rate": "18.00", "igst_amount": "0.00", "gst_amount": "180.00", "tds_rate": "0.00", "tds_amount": "0.00", "total_payable": "1180.00"}, "warnings": [], "payable": true}
+    [PASS] sample FBR retrieved; total payable 1180.00
+  GET /v1/fbr/9999000301
+    HTTP 422  ['fbr_stage CANCELLED is not payable (payable: SLOT_ALLOCATED, EXECUTED)']
+    [PASS] refused: cancelled booking
+  GET /v1/fbr/9999000303
+    HTTP 422  ['total_payable 1200.00 != base_amount + gst_amount (1180.00)']
+    [PASS] refused: total != base + GST
+  GET /v1/fbr/9999000304
+    HTTP 422  ['FBR belongs to institution 77, not 42']
+    [PASS] refused: another institution's booking
+
+==============================================================================
+2. Online gateway payment: success
+==============================================================================
+  POST /v1/payments (GATEWAY)
+    HTTP 201  {"trans_ref_id": "SBX00000000001", "status": "INITIATED", "amount": "1180.00", "redirect_url": "https://gateway.sandbox.invalid/pay/MOCKORD-SBX00000000001"}
+  signed gateway notification: SUCCESS
+    HTTP 200  {"outcome": "success", "event_id": "evt_eb0bd1be795643afbbfe1233eec855d5", "trans_ref_id": "SBX00000000001"}
+  callback dispatch: {'delivered': 1, 'retry_scheduled': 0, 'dead': 0, 'held_for_order': 0}
+    [PASS] I-STEM received stat_pmt=SUCCESS
+
+==============================================================================
+3. Gateway failure, then the same FBR paid by NEFT with maker-checker
+==============================================================================
+  signed gateway notification: FAILED
+    HTTP 200  {"outcome": "failed", "event_id": "evt_cfc531c8fbac40abb74f74d90ca440c3", "trans_ref_id": "SBX00000000002"}
+    [PASS] I-STEM received stat_pmt=FAILED
+  POST /v1/payments (OFFLINE / NEFT_RTGS)
+    HTTP 201  {"trans_ref_id": "SBX00000000003", "status": "INITIATED"}
+  maker records the UTR
+    HTTP 200  {"status": "PENDING_VERIFICATION", "maker": "maker1"}
+    [PASS] before the checker acts, I-STEM sees PENDING_VERIFICATION, not SUCCESS
+  checker approves
+    HTTP 200  {"status": "SUCCESS", "checker": "checker1", "fund_ref_no": "SBXUTR0000000042"}
+    [PASS] I-STEM received stat_pmt=SUCCESS
+
+==============================================================================
+4. Duplicate and forged traffic
+==============================================================================
+  second payment for an FBR that is already paid
+    HTTP 409  {"error": "conflict", "message": "FBR 9999000123 already has payment SBX00000000001 (SUCCESS)"}
+    [PASS] duplicate payment refused (HTTP 409)
+  same notification delivered twice -> success, duplicate_event
+    [PASS] processed once; one callback sent
+  forged signature -> HTTP 401; hour-old replay -> HTTP 401
+    [PASS] forged and replayed notifications rejected; payment unchanged
+
+==============================================================================
+5. Institutional wallet and project grant
+==============================================================================
+  POST /v1/payments (WALLET)
+    HTTP 201  {"trans_ref_id": "SBX00000000006", "status": "INITIATED", "istem_payment_mode": "OFFLINE", "istem_payment_method": "CREDIT_NOTE"}
+  approver authorises the debit
+    HTTP 200  {"status": "SUCCESS", "authorised_by": "pi1", "fund_ref_no": "LEDGER-00000001"}
+    [PASS] wallet debited once: 5000.00 -> 3820.00
+  second grant payment exceeds the remaining balance
+    HTTP 422  {"error": "insufficient_funds", "details": {"available": "320.00", "required": "1180.00"}}
+    [PASS] refused before anything was registered
+
+==============================================================================
+6. Zero payment
+==============================================================================
+  POST /v1/payments (ZERO_PAYMENT)
+    HTTP 201  {"trans_ref_id": "SBX00000000008", "status": "SUCCESS", "amount": "0.00"}
+    [PASS] reported as SUCCESS, amount 0.00
+
+==============================================================================
+7. I-STEM unavailable while a status is being reported
+==============================================================================
+  dispatch during outage : {'delivered': 0, 'retry_scheduled': 1, 'dead': 0, 'held_for_order': 0}
+  dispatch during outage : {'delivered': 0, 'retry_scheduled': 1, 'dead': 0, 'held_for_order': 0}
+  dispatch after recovery: {'delivered': 1, 'retry_scheduled': 0, 'dead': 0, 'held_for_order': 0}
+    [PASS] delivered on attempt 3 after two HTTP 503 responses
+
+==============================================================================
+8. Reconciliation (also expires the payment abandoned in step 4)
+==============================================================================
+{
+  "stale_gateway_payments": {
+    "checked": 1,
+    "resolved": 0,
+    "expired": 1,
+    "enquiry_errors": 0
+  },
+  "gateway_settlement": {
+    "matched": [
+      {
+        "trans_ref_id": "SBX00000000001",
+        "settlement_amount": "1180.00",
+        "settlement_status": "SUCCESS",
+        "local_amount": "1180.00",
+        "local_status": "SUCCESS"
+      },
+      {
+        "trans_ref_id": "SBX00000000009",
+        "settlement_amount": "1180.00",
+        "settlement_status": "SUCCESS",
+        "local_amount": "1180.00",
+        "local_status": "SUCCESS"
+      }
+    ],
+    "amount_mismatch": [],
+    "status_mismatch": [],
+    "missing_locally": [
+      {
+        "trans_ref_id": "SBX00000009999",
+        "settlement_amount": "500.00",
+        "settlement_status": "SUCCESS"
+      }
+    ],
+    "missing_in_settlement": [
+      {
+        "trans_ref_id": "SBX00000000004",
+        "local_amount": "1180.00",
+        "transaction_date": "2026-12-02 22:05:07"
+      }
+    ]
+  },
+  "totals": {
+    "GATEWAY:EXPIRED": {
+      "count": 1,
+      "amount": "1180.00"
+    },
+    "GATEWAY:FAILED": {
+      "count": 1,
+      "amount": "1180.00"
+    },
+    "GATEWAY:SUCCESS": {
+      "count": 3,
+      "amount": "3540.00"
+    },
+    "GRANT:SUCCESS": {
+      "count": 1,
+      "amount": "1180.00"
+    },
+    "OFFLINE:SUCCESS": {
+      "count": 1,
+      "amount": "1180.00"
+    },
+    "WALLET:SUCCESS": {
+      "count": 1,
+      "amount": "1180.00"
+    },
+    "ZERO_PAYMENT:SUCCESS": {
+      "count": 1,
+      "amount": "0.00"
+    }
+  },
+  "needs_review": [],
+  "clean": false
+}
+    [PASS] abandoned gateway payment expired
+    [PASS] timeout reported to I-STEM as FAILED
+    [PASS] two settlement lines matched
+    [PASS] settlement line unknown to the institution reported
+    [PASS] successful payment absent from the settlement file reported
+
+==============================================================================
+What the mock I-STEM sandbox received on POST /api/payments/callback
+==============================================================================
+  trans_ref_id    stat_pmt              amount_paid  fund_ref_no               fbr_number
+  SBX00000000001  SUCCESS               1180.00      SBXBANK0000123            9999000123
+  SBX00000000002  FAILED                0.00         MOCKORD-SBX00000000002    9999000124
+  SBX00000000003  PENDING_VERIFICATION  1180.00      SBXUTR0000000042          9999000124
+  SBX00000000003  SUCCESS               1180.00      SBXUTR0000000042          9999000124
+  SBX00000000004  SUCCESS               1180.00      SBXBANK0000125            9999000125
+  SBX00000000006  SUCCESS               1180.00      LEDGER-00000001           9999000127
+  SBX00000000007  SUCCESS               1180.00      LEDGER-00000002           9999000128
+  SBX00000000008  SUCCESS               0.00         ZERO-SBX00000000008       9999000202
+  SBX00000000009  SUCCESS               1180.00      SBXBANK0000130            9999000130
+  SBX00000000005  FAILED                0.00         MOCKORD-SBX00000000005    9999000126
+
+  One callback in full (form fields as sent):
+  {
+    "trans_ref_id": "SBX00000000001",
+    "stat_pmt": "SUCCESS",
+    "amount_paid": "1180.00",
+    "currency": "INR",
+    "booking_ref": "100123",
+    "status_updated_by": "system:gateway-webhook",
+    "status_updated_at": "2026-12-02 22:05:07",
+    "transaction_date": "2026-12-02 22:05:07",
+    "fund_ref_no": "SBXBANK0000123",
+    "fbr_number": "9999000123",
+    "callback_time": "2026-12-02 22:05:07"
+  }
+
+==============================================================================
+Audit trail of the NEFT payment
+==============================================================================
+  2026-12-02 22:05:07  ops1       CREATED        -                    -> CREATED
+  2026-12-02 22:05:07  ops1       STATUS_CHANGE  CREATED              -> INITIATED
+  2026-12-02 22:05:07  maker1     STATUS_CHANGE  INITIATED            -> PENDING_VERIFICATION
+  2026-12-02 22:05:07  checker1   STATUS_CHANGE  PENDING_VERIFICATION -> SUCCESS
+
+RESULT: ALL CHECKS PASSED
