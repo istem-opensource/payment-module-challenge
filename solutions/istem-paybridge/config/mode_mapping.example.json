@@ -1,0 +1,10 @@
+[
+  {
+    "channel": "WALLET",
+    "method": null,
+    "istem_mode": "OFFLINE",
+    "istem_method": "CREDIT_NOTE",
+    "approved": false,
+    "note": "Set approved to true only after I-STEM confirms this mapping in writing."
+  }
+]
