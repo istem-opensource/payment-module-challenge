@@ -9,8 +9,8 @@
 ## 2. Install
 
 ```bash
-git clone <your fork of the repository>
-cd <repository>/solutions/istem-paybridge
+git clone <URL of the repository that holds PayBridge>
+cd <folder that contains pyproject.toml>
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"         # omit [dev] on a production host

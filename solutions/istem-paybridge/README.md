@@ -6,7 +6,7 @@ PayBridge sits between an institution's payment systems and I-STEM. It retrieves
 
 - **Contributor:** Abhishek Sharma, Madhav Institute of Technology and Science, Gwalior
 - **I-STEM Challenge Registration ID:** 2 (individual, faculty)
-- **Licence:** GPL-3.0-or-later, matching this repository
+- **Licence:** GPL-3.0-or-later ([LICENSE](LICENSE))
 - **Stack:** Python 3.10+, FastAPI, SQLAlchemy, httpx
 
 ## What it does
@@ -48,7 +48,7 @@ The demonstration starts a mock of the I-STEM sandbox and the PayBridge API on l
 
 ## What reviewers should know
 
-**The demonstration runs against a mock, not the live I-STEM sandbox.** No sandbox credentials had been issued when this was written, and on 2 December 2026 the portal listed the Sandbox API and FBR Schema Reference as temporarily unavailable while it was being updated. The module is built to version 1.0 of that reference, and the bundled mock ([src/istem_paybridge/sandbox/mock_istem.py](src/istem_paybridge/sandbox/mock_istem.py)) implements the same version. If the reference changes, the affected paths and field names are configuration or are confined to `istem_client.py` and `service.py`.
+**The demonstration runs against a mock, not the live I-STEM sandbox.** No sandbox credentials had been issued when this was written. The module is built to version 1.0 of the Sandbox API and FBR Schema Reference, which was still the version published on the portal when last checked on 17 December 2026, and the bundled mock ([src/istem_paybridge/sandbox/mock_istem.py](src/istem_paybridge/sandbox/mock_istem.py)) implements the same version. If the reference changes, the affected paths and field names are configuration or are confined to `istem_client.py` and `service.py`.
 
 **Some details are assumptions, because version 1.0 does not state them.** Each is a configuration value or isolated in one place:
 

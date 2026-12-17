@@ -2,7 +2,7 @@
 
 ## Licence of this contribution
 
-I-STEM PayBridge is offered under the **GNU General Public License, version 3 or later** (SPDX: `GPL-3.0-or-later`), the licence of this repository. The licence text is the `LICENSE` file at the repository root.
+I-STEM PayBridge is offered under the **GNU General Public License, version 3 or later** (SPDX: `GPL-3.0-or-later`). The licence text is in [LICENSE](../LICENSE), next to the README.
 
 The contributor has the authority to share this code. It contains no code copied from third-party projects; third-party software is used only as installed dependencies, listed below.
 
