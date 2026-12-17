@@ -35,12 +35,13 @@ Participants must register or log in to the
 I-STEM portal and follow the challenge
 participation instructions.
  
-Deadline to register your interest:
- 
-**15 December 2026**
- 
-The final solution submission deadline will
-be communicated separately.
+## Important Dates – Extended Deadlines
+
+- **Registration of Interest:** 31 December 2026
+- **Code Submission:** 15 January 2027
+
+All deadlines are applicable until 11:59 PM IST
+on the respective dates.
  
 ## Functional Requirements
  
