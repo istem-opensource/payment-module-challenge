@@ -1558,6 +1558,12 @@ _HTML_PAGE = """<!DOCTYPE html>
       window.open(`/ui/receipts/${encodeURIComponent(id)}`, "_blank");
     }
 
+    const initialMode = new URLSearchParams(window.location.search).get("mode");
+    if (initialMode === "admin") {
+      switchMode("admin");
+    } else {
+      switchMode("user");
+    }
     loadSampleFbr();
     newIdemKey();
     loadUserFbr();

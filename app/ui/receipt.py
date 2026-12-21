@@ -357,7 +357,7 @@ def render_printable_receipt_html(receipt: FbrPaymentReceipt) -> str:
     cid_badges = " ".join(f"<code class='cid'>{esc(c)}</code>" for c in receipt.correlation_ids) or "<span class='muted'>None</span>"
 
     return f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8" /><title>I-STEM Payment Receipt: {esc(receipt.receipt_number)}</title>
+<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>I-STEM Payment Receipt: {esc(receipt.receipt_number)}</title>
 <style>
   * {{ box-sizing: border-box; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }}
   body {{ margin: 0; padding: 0 24px 24px; background: #f5f8fb; color: #212529; }}
@@ -388,6 +388,7 @@ def render_printable_receipt_html(receipt: FbrPaymentReceipt) -> str:
   .qr-code {{ font-family: monospace; font-size: 0.72rem; font-weight: 700; margin-top: 4px; }}
   .actions {{ max-width: 860px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }}
   button {{ background: #28a745; color: #fff; border: 1px solid #218838; padding: 8px 15px; border-radius: 4px; font-weight: 600; cursor: pointer; }}
+  @media (max-width: 760px) {{ body {{ padding: 0 10px 16px; }} .gov-topbar,.receipt-header,.receipt-nav {{ margin-left: -10px; margin-right: -10px; padding-left: 12px; padding-right: 12px; }} .top {{ flex-direction: column; }} .grid {{ grid-template-columns: 1fr; }} .sign-grid {{ grid-template-columns: 1fr; }} table {{ display: block; overflow-x: auto; white-space: nowrap; }} }}
   @media print {{ body {{ background: #fff; padding: 0; }} .gov-topbar,.receipt-header,.receipt-nav,.receipt-footer,.actions {{ display: none; }} .sheet {{ border: none; padding: 0; }} }}
 </style></head><body>
   <div class="gov-topbar"><span>Office of the Principal Scientific Adviser, Govt. of India</span><span>I-STEM Payment Receipt</span></div>

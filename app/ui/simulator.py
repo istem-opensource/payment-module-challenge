@@ -225,11 +225,11 @@ SIMULATOR_HTML = """<!DOCTYPE html>
   .ev{background:#f9f9f9;border-left:3px solid var(--blue);padding:8px;margin-bottom:8px;border-radius:4px;font-size:.82rem}
   .ev.BLOCKED{border-left-color:#c94a38}.ev.SETTLED,.ev.READY{border-left-color:var(--green)}
   footer{background:var(--footer);color:#fff;padding:14px 24px;font-size:12px}footer a{color:var(--sky)}
-  @media(max-width:760px){header,.gov-topbar{padding-left:12px;padding-right:12px}.grid{grid-template-columns:1fr}.brand h1{font-size:14px}nav{padding:8px 12px}}
+  @media(max-width:760px){header,.gov-topbar{padding-left:12px;padding-right:12px}.grid{grid-template-columns:1fr}.brand h1{font-size:14px}nav{padding:8px 12px}nav a{display:inline-block;margin-bottom:6px}.gov-topbar{flex-wrap:wrap;gap:4px}}
 </style></head><body>
   <div class="gov-topbar"><span>Office of the Principal Scientific Adviser, Govt. of India</span><span>I-STEM Payment Services</span></div>
   <header><div class="brand"><div class="brand-logo">I-<span>S</span>TEM</div><div><h1>Indian Science Technology and Engineering facilities Map</h1><small>Linking Researchers and Resources</small></div></div></header>
-  <nav><a href="/ui">Researcher Pay</a><a href="/ui" onclick="sessionStorage.setItem('uiTab','admin')">Custodian / Finance</a><a class="active" href="/ui/simulator">Simulator</a><a href="/docs">API Docs</a></nav>
+  <nav><a href="/ui">Researcher Pay</a><a href="/ui?mode=admin">Custodian / Finance</a><a class="active" href="/ui/simulator">Simulator</a><a href="/docs">API Docs</a></nav>
   <main>
   <h1>I-STEM FBR v1.0 Financial Clearinghouse &mdash; Live Operations Console (<span id="sseStatus">SSE: CONNECTING</span>)</h1>
   <div class="grid">
@@ -239,14 +239,14 @@ SIMULATOR_HTML = """<!DOCTYPE html>
       <div class="row"><button class="ok" onclick="fireWebhook('VALID_CAPTURED')">Valid Capture (200)</button><button class="warn" onclick="fireWebhook('PAYMENT_FAILED')">Gateway Failure</button><button class="err" onclick="fireWebhook('TAMPERED_HMAC')">Tampered HMAC (401)</button><button class="err" onclick="fireWebhook('REPLAY_ATTACK')">Stale Replay (401)</button></div>
       <pre id="simOutput">Ready...</pre>
     </div>
-    </main>
-    <footer>I-STEM Payment Sandbox &nbsp; <a href="/ui">Return to Researcher Pay</a></footer>
     <div class="card"><h2>2. Live SSE Event Stream</h2><div id="eventFeed"></div></div>
   </div>
   <div class="grid" style="margin-top:16px">
     <div class="card"><h2>3. Double-Entry Trial Balance</h2><pre id="ledgerOut">Loading...</pre></div>
     <div class="card"><h2>4. Circuit Breakers</h2><pre id="circuitOut">Loading...</pre></div>
   </div>
+</main>
+<footer>I-STEM Payment Sandbox &nbsp; <a href="/ui">Return to Researcher Pay</a></footer>
 <script>
   const es = new EventSource('/api/v1/ui/events/stream');
   es.onopen = () => document.getElementById('sseStatus').textContent = 'SSE: LIVE';
