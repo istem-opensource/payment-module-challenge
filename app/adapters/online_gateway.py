@@ -1,6 +1,6 @@
 import json
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import quote
 
@@ -71,7 +71,13 @@ class OnlineGatewayAdapter(BasePaymentAdapter):
             api_secret if api_secret is not None else config.get("api_secret", "") or ""
         ).strip()
         timeout = config.get("timeout_seconds", timeout_seconds)
-        self.timeout_seconds = float(Decimal(str(timeout)))
+        try:
+            timeout_decimal = Decimal(str(timeout))
+        except InvalidOperation as exc:
+            raise ValueError("timeout_seconds must be a positive number") from exc
+        if not timeout_decimal.is_finite() or timeout_decimal <= Decimal(0):
+            raise ValueError("timeout_seconds must be a positive number")
+        self.timeout_seconds = timeout_decimal
         self._transport = transport
 
     def _use_http_api(self) -> bool:
@@ -83,7 +89,7 @@ class OnlineGatewayAdapter(BasePaymentAdapter):
             headers["Authorization"] = f"Bearer {self.api_key}"
         auth = httpx.BasicAuth(self.api_key, self.api_secret) if self.api_key and self.api_secret else None
         client_kwargs: dict[str, Any] = {
-            "timeout": self.timeout_seconds,
+            "timeout": float(self.timeout_seconds),
             "headers": headers,
             "auth": auth,
         }
@@ -203,7 +209,15 @@ class OnlineGatewayAdapter(BasePaymentAdapter):
                 failure_reason="Webhook signature verification failed",
             )
 
-        payload = json.loads(raw_body.decode("utf-8"))
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return CallbackVerificationResult(
+                is_valid=False,
+                event_id=normalized_headers.get("x-event-id", "invalid"),
+                status=TransactionStatus.FAILED,
+                failure_reason="Webhook payload is not valid JSON",
+            )
         fields = extract_webhook_fields(self.provider, normalized_headers, payload)
         status = (
             TransactionStatus.FAILED

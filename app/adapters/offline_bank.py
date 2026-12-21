@@ -35,21 +35,28 @@ class OfflineBankAdapter(BasePaymentAdapter):
             raise ValueError("fund_ref_no (UTR / DD / PO / Credit Note reference) is required")
 
         if payment_method == OfflinePaymentMethod.NEFT_RTGS:
-            if not re.fullmatch(r"(?=.{6,34}\Z)[A-Z0-9][A-Z0-9-]*", instrument_ref, re.ASCII):
+            if not re.fullmatch(r"(?=.{6,34}\Z)[A-Z0-9][A-Z0-9-]*", instrument_ref, re.ASCII | re.IGNORECASE):
                 raise ValueError(
                     "NEFT/RTGS UTR must be 6-34 characters and contain letters, digits, or hyphens"
                 )
         elif payment_method == OfflinePaymentMethod.DEMAND_DRAFT:
-            if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{5,19}", instrument_ref, re.ASCII):
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{5,19}", instrument_ref, re.ASCII | re.IGNORECASE):
                 raise ValueError(
                     "Demand Draft number must be 6-20 characters and contain letters, digits, or hyphens"
                 )
         elif (
             payment_method == OfflinePaymentMethod.PURCHASE_ORDER
-            and not re.fullmatch(r"[A-Z0-9][A-Z0-9/.-]{2,29}", instrument_ref, re.ASCII)
+            and not re.fullmatch(r"[A-Z0-9][A-Z0-9/.-]{2,29}", instrument_ref, re.ASCII | re.IGNORECASE)
         ):
             raise ValueError(
                 "Purchase Order reference must be 3-30 characters and contain letters, digits, '/', '.', or '-'"
+            )
+        elif (
+            payment_method == OfflinePaymentMethod.CREDIT_NOTE
+            and not re.fullmatch(r"[A-Z0-9][A-Z0-9/.-]{2,29}", instrument_ref, re.ASCII | re.IGNORECASE)
+        ):
+            raise ValueError(
+                "Credit Note reference must be 3-30 characters and contain letters, digits, '/', '.', or '-'"
             )
 
     async def initiate_payment(
@@ -80,9 +87,13 @@ class OfflineBankAdapter(BasePaymentAdapter):
         raise NotImplementedError("OfflineBankAdapter verifies via institutional Checker role")
 
     async def check_status(self, fund_ref_no: str) -> TransactionStatus:
+        if not str(fund_ref_no).strip():
+            raise ValueError("fund_ref_no is required for offline status lookup")
         return TransactionStatus.PENDING_VERIFICATION
 
     async def process_refund(self, request: RefundRequest) -> RefundResult:
+        if not str(request.fund_ref_no).strip():
+            raise ValueError("fund_ref_no is required for offline reversal")
         return RefundResult(
             refund_ref=f"OFF-REV-{uuid.uuid4().hex[:8].upper()}",
             status=TransactionStatus.REVERSED,

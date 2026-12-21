@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.adapters.base import PaymentInitiationRequest, RefundRequest
 from app.adapters.gateway_providers import (
+    extract_webhook_fields,
     normalize_gateway_status,
     resolve_webhook_scheme,
 )
@@ -20,6 +21,7 @@ from app.core.state_machine import (
     PaymentMode,
     TransactionStatus,
 )
+from app.security.signatures import compute_hmac_sha256
 from app.ui.receipt import (
     FbrPaymentReceipt,
     QrVerificationBlock,
@@ -55,6 +57,7 @@ async def test_offline_validation_status_refund_and_not_implemented() -> None:
         (OfflinePaymentMethod.NEFT_RTGS, "UTR-USER-001"),
         (OfflinePaymentMethod.DEMAND_DRAFT, "DD123456"),
         (OfflinePaymentMethod.PURCHASE_ORDER, "PO-2026/001"),
+        (OfflinePaymentMethod.CREDIT_NOTE, "CN-2026/001"),
     ):
         result = await adapter.initiate_payment(_init_request(method, ref))
         assert result.status == TransactionStatus.PENDING_VERIFICATION
@@ -69,6 +72,8 @@ async def test_offline_validation_status_refund_and_not_implemented() -> None:
         await adapter.initiate_payment(_init_request(OfflinePaymentMethod.NEFT_RTGS, " "))
     with pytest.raises(ValueError, match="NEFT/RTGS"):
         await adapter.initiate_payment(_init_request(OfflinePaymentMethod.NEFT_RTGS, "bad"))
+    with pytest.raises(ValueError, match="fund_ref_no"):
+        await adapter.check_status(" ")
     with pytest.raises(NotImplementedError):
         await adapter.verify_callback({}, b"")
     assert await adapter.check_status("UTR-USER-001") == TransactionStatus.PENDING_VERIFICATION
@@ -84,6 +89,17 @@ async def test_offline_validation_status_refund_and_not_implemented() -> None:
         )
     )
     assert refund.status == TransactionStatus.REVERSED
+    with pytest.raises(ValueError, match="fund_ref_no"):
+        await adapter.process_refund(
+            RefundRequest(
+                transaction_id=uuid.uuid4(),
+                trans_ref_id="SBX-RUPAM-001",
+                fbr_number="9999000123",
+                fund_ref_no=" ",
+                amount_paid=Decimal("1180.00"),
+                reason="Test reversal",
+            )
+        )
 
     for method, ref, match in (
         (OfflinePaymentMethod.NEFT_RTGS, "bad", "NEFT/RTGS"),
@@ -141,6 +157,52 @@ async def test_online_gateway_http_error_branches_and_unknown_status() -> None:
     assert resolve_webhook_scheme("cashfree") == "cashfree_ts_b64"
     assert resolve_webhook_scheme("phonepe") == "phonepe_sha256_auth"
     assert resolve_webhook_scheme("paytm") == "generic_hmac_hex"
+    assert resolve_webhook_scheme("cashfree", "generic_hmac_hex") == "generic_hmac_hex"
+
+    malformed_body = b"{not-json"
+    malformed = await adapter.verify_callback(
+        {
+            "X-Signature": f"sha256={compute_hmac_sha256('secret', malformed_body)}",
+            "X-Event-Id": "evt-bad",
+        },
+        malformed_body,
+    )
+    assert malformed.is_valid is False
+    assert malformed.failure_reason == "Webhook payload is not valid JSON"
+
+
+def test_provider_status_and_webhook_field_normalization() -> None:
+    provider_cases = {
+        "razorpay": ("PAYMENT.CAPTURED", TransactionStatus.SUCCESS),
+        "cashfree": ("USER_DROPPED", TransactionStatus.CANCELLED),
+        "phonepe": ("COMPLETED", TransactionStatus.SUCCESS),
+        "payu": ("NOT FOUND", TransactionStatus.PENDING_GATEWAY),
+        "paytm": ("TXN_FAILURE", TransactionStatus.FAILED),
+        "billdesk": ("0300", TransactionStatus.SUCCESS),
+        "ccavenue": ("ABORTED", TransactionStatus.CANCELLED),
+    }
+    for provider, (raw_status, expected) in provider_cases.items():
+        assert normalize_gateway_status(provider, raw_status) == expected
+
+    razorpay_fields = extract_webhook_fields(
+        "razorpay",
+        {"x-event-id": "evt-1"},
+        {
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "order_id": "ord-1",
+                        "status": "captured",
+                        "id": "pay-1",
+                        "notes": {"trans_ref_id": "SBX-1"},
+                    }
+                }
+            },
+        },
+    )
+    assert razorpay_fields["gateway_order_id"] == "ord-1"
+    assert razorpay_fields["fund_ref_no"] == "pay-1"
 
 
 def test_registry_disabled_adapters_and_mode_mismatch() -> None:
@@ -152,6 +214,23 @@ def test_registry_disabled_adapters_and_mode_mismatch() -> None:
         registry.resolve("offline_bank", expected_mode=PaymentMode.GATEWAY)
     assert registry.resolve("offline_bank", expected_mode=PaymentMode.OFFLINE) is offline
     assert registry.get("missing") is None
+
+    disabled_registry = AdapterRegistry.from_config(
+        config={
+            "adapters": {
+                "online_gateway": {"enabled": False},
+                "offline_bank": {"enabled": False},
+                "grant_ledger": {"enabled": False},
+            }
+        },
+        db_pool=None,
+        webhook_secret="test-secret",
+        app_env="sandbox",
+    )
+    assert disabled_registry.as_dict() == {}
+    assert disabled_registry.diagnostics() == []
+    with pytest.raises(ValueError, match="Unknown or disabled"):
+        disabled_registry.resolve("online_gateway")
 
 
 def test_qr_capacity_and_invalid_payload() -> None:
