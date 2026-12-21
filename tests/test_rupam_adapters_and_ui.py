@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 
 from app.adapters.base import PaymentInitiationRequest, RefundRequest
@@ -30,7 +30,7 @@ from app.ui.receipt import (
     render_printable_receipt_html,
 )
 from app.ui.routes import router
-from app.ui.simulator import DemoEvent, DemoEventBus
+from app.ui.simulator import DemoEvent, DemoEventBus, simulator_router
 
 
 def _init_request(payment_method: OfflinePaymentMethod, fund_ref_no: str) -> PaymentInitiationRequest:
@@ -105,6 +105,7 @@ async def test_offline_validation_status_refund_and_not_implemented() -> None:
         (OfflinePaymentMethod.NEFT_RTGS, "bad", "NEFT/RTGS"),
         (OfflinePaymentMethod.DEMAND_DRAFT, "DD", "Demand Draft"),
         (OfflinePaymentMethod.PURCHASE_ORDER, "?", "Purchase Order"),
+        (OfflinePaymentMethod.CREDIT_NOTE, "?", "Credit Note"),
     ):
         with pytest.raises(ValueError, match=match):
             OfflineBankAdapter._validate_instrument_ref(method, ref)
@@ -169,6 +170,44 @@ async def test_online_gateway_http_error_branches_and_unknown_status() -> None:
     )
     assert malformed.is_valid is False
     assert malformed.failure_reason == "Webhook payload is not valid JSON"
+
+    success_adapter = OnlineGatewayAdapter(
+        config={"provider": "generic"},
+        webhook_secret="secret",
+        api_base_url="https://sandbox-gateway.example.org",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json=(
+                    {"order_id": "ord-success", "redirect_url": "https://sandbox-gateway.example.org/pay"}
+                    if request.url.path.endswith("/orders")
+                    else (
+                        {"status": "PAID"}
+                        if "/orders/" in request.url.path
+                        else {"refund_ref": "refund-success", "message": "Refunded"}
+                    )
+                ),
+            )
+        ),
+    )
+    initiated = await success_adapter.initiate_payment(
+        _init_request(OfflinePaymentMethod.NEFT_RTGS, "UTR-USER-001").model_copy(
+            update={"payment_mode": PaymentMode.GATEWAY}
+        )
+    )
+    assert initiated.gateway_order_id == "ord-success"
+    assert await success_adapter.check_status("ord-success") == TransactionStatus.SUCCESS
+    refunded = await success_adapter.process_refund(
+        RefundRequest(
+            transaction_id=uuid.uuid4(),
+            trans_ref_id="SBX-RUPAM-001",
+            fbr_number="9999000123",
+            fund_ref_no="ord-success",
+            amount_paid=Decimal("1180.00"),
+            reason="Test",
+        )
+    )
+    assert refunded.refund_ref == "refund-success"
 
 
 def test_provider_status_and_webhook_field_normalization() -> None:
@@ -324,3 +363,63 @@ async def test_demo_event_bus_evicts_full_subscriber_queue() -> None:
         await asyncio.sleep(0)
         bus.publish(DemoEvent(category="TEST", title=f"Queue {i}", status="SETTLED"))
     assert queue.qsize() == 50
+
+
+@pytest.mark.asyncio
+async def test_demo_seed_and_non_json_webhook_paths() -> None:
+    app = FastAPI()
+    app.include_router(simulator_router)
+    app.state.event_bus = DemoEventBus()
+
+    class _Orchestrator:
+        def __init__(self) -> None:
+            self.adapters = {"online_gateway": object()}
+
+    app.state.orchestrator = _Orchestrator()
+
+    @app.post("/api/v1/fbr/ingest")
+    async def ingest() -> dict[str, str]:
+        return {"status": "seeded"}
+
+    @app.post("/api/v1/payments/initiate")
+    async def initiate() -> dict[str, str]:
+        return {"status": "PENDING_GATEWAY", "gateway_order_id": "ORD-TEST"}
+
+    @app.post("/api/v1/webhooks/{adapter_name}")
+    async def webhook(adapter_name: str, request: Request) -> Response:
+        await request.body()
+        return Response(content="gateway unavailable", media_type="text/plain", status_code=503)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://simulator-test",
+    ) as client:
+        seed = await client.post("/api/v1/ui/simulator/seed-demo")
+        assert seed.status_code == 200
+        assert seed.json()["fbr_status"] == 200
+        assert seed.json()["initiate_status"] == 200
+        assert seed.json()["fbr_number"]
+
+        webhook_result = await client.post(
+            "/api/v1/ui/simulator/webhook",
+            json={
+                "provider": "generic",
+                "scenario": "VALID_CAPTURED",
+                "gateway_order_id": "ORD-TEST",
+            },
+        )
+        assert webhook_result.status_code == 200
+        assert webhook_result.json()["response"] == "gateway unavailable"
+
+        stream = await client.get("/api/v1/ui/events/stream?max_events=1")
+        assert stream.status_code == 200
+        assert "SSE stream connected" in stream.text
+
+
+def test_invalid_gateway_timeout_values() -> None:
+    for timeout in (0, -1, "not-a-number", "Infinity"):
+        with pytest.raises(ValueError, match="positive"):
+            OnlineGatewayAdapter(
+                config={"timeout_seconds": timeout},
+                webhook_secret="test-secret",
+            )
