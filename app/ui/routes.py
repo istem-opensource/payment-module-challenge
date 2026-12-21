@@ -178,8 +178,24 @@ _HTML_PAGE = """<!DOCTYPE html>
       font-weight: 700;
       text-align: center;
     }
+    .step-item::before {
+      content: attr(data-step);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 22px;
+      background: #ffffff;
+      color: var(--navy);
+      border: 1px solid var(--sky);
+      font-size: 11px;
+    }
     .step-item.active { background: var(--primary-blue); color: #ffffff; border-color: var(--primary-blue); }
     .step-item.done { background: var(--green); color: #ffffff; border-color: var(--green-dark); }
+    .step-item.active::before { background: #ffffff; color: var(--primary-blue); border-color: #ffffff; }
+    .step-item.done::before { background: #ffffff; color: var(--green-dark); border-color: #ffffff; }
 
     .checkout-grid {
       display: grid;
@@ -455,6 +471,10 @@ _HTML_PAGE = """<!DOCTYPE html>
       .kpi-grid { grid-template-columns: 1fr; }
       .stepper { grid-template-columns: 1fr; }
       .nav-links a { flex: 1 1 45%; text-align: center; }
+      .quick-bar { padding: 10px; }
+      .chip-btn { width: 100%; }
+      .tab-btn { flex: 1 1 50%; }
+      .mode-bar { align-items: stretch; }
     }
   </style>
 </head>
@@ -507,7 +527,7 @@ _HTML_PAGE = """<!DOCTYPE html>
         <button type="button" class="secondary" onclick="loadUserFbr()">Load FBR</button>
         <div class="field" style="min-width:220px;">
           <label>Receipt by FBR</label>
-          <input id="receiptFbrLookup" inputmode="numeric" maxlength="10" placeholder="10-digit FBR number" />
+          <input id="receiptFbrLookup" inputmode="numeric" maxlength="10" placeholder="10-digit FBR number" onkeydown="if(event.key==='Enter'){openReceiptByFbr();}" />
         </div>
         <button type="button" class="secondary" onclick="openReceiptByFbr()">Open Receipt</button>
       </div>
@@ -520,10 +540,10 @@ _HTML_PAGE = """<!DOCTYPE html>
     </div>
 
     <div id="userStepper" class="stepper" aria-label="Payment Progress">
-      <div id="stp1" class="step-item active">1. FBR Ready</div>
-      <div id="stp2" class="step-item">2. Payment Started</div>
-      <div id="stp3" class="step-item">3. Verified / Paid</div>
-      <div id="stp4" class="step-item">4. I-STEM Synced</div>
+      <div id="stp1" class="step-item active" data-step="1">FBR Ready</div>
+      <div id="stp2" class="step-item" data-step="2">Payment Started</div>
+      <div id="stp3" class="step-item" data-step="3">Verified / Paid</div>
+      <div id="stp4" class="step-item" data-step="4">I-STEM Synced</div>
     </div>
 
     <div class="checkout-grid">
@@ -1418,11 +1438,13 @@ _HTML_PAGE = """<!DOCTYPE html>
       const needle = filter.value.trim().toLowerCase();
       let visible = 0;
       tbody.querySelectorAll("tr").forEach(row => {
+        if (row.id === "pendingFilterEmpty") return;
         const matches = !needle || row.textContent.toLowerCase().includes(needle);
         row.style.display = matches ? "" : "none";
         if (matches) visible++;
       });
       if (needle && visible === 0) {
+        if (document.getElementById("pendingFilterEmpty")) return;
         const empty = document.createElement("tr");
         empty.id = "pendingFilterEmpty";
         empty.innerHTML = '<td colspan="7" class="muted">No pending items match this filter.</td>';

@@ -164,6 +164,25 @@ def test_qr_capacity_and_invalid_payload() -> None:
     assert client.get("/ui/qr.svg", params={"data": "a" * 272}).status_code == 422
 
 
+def test_day3_ui_elements_and_mobile_styles() -> None:
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    html = client.get("/ui").text
+    for element_id in (
+        "usrFbr",
+        "usrActorId",
+        "usrMethodSelect",
+        "receiptFbrLookup",
+        "pendingQueueFilter",
+        "userStepper",
+    ):
+        assert f'id="{element_id}"' in html
+    assert "applyPendingFilter()" in html
+    assert "openReceiptByFbr()" in html
+    assert "@media (max-width: 375px)" in html
+
+
 def test_amount_words_and_demo_event_bus() -> None:
     assert amount_in_words_inr(Decimal("100000.00")) == "Rupees One Lakh Only"
     assert amount_in_words_inr(Decimal("10000000.00")) == "Rupees One Crore Only"
