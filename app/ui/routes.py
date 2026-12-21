@@ -442,6 +442,19 @@ _HTML_PAGE = """<!DOCTYPE html>
     @media (max-width: 760px) {
       .checkout-grid { grid-template-columns: 1fr; }
       .h-row, .kv-list, .summary-grid { grid-template-columns: 1fr; }
+      .gov-topbar, header, .mode-bar { padding-left: 12px; padding-right: 12px; }
+      .page-wrap { padding: 0 10px; }
+      .quick-bar, .quick-inputs, .nav-links, .tabs { width: 100%; }
+      .quick-inputs .field { min-width: 0; width: 100%; }
+      .method-pills { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+      .istem-footer { padding-left: 12px; padding-right: 12px; }
+    }
+    @media (max-width: 375px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+      .stepper { grid-template-columns: 1fr; }
+      .nav-links a { flex: 1 1 45%; text-align: center; }
     }
   </style>
 </head>
@@ -492,6 +505,11 @@ _HTML_PAGE = """<!DOCTYPE html>
           <input id="usrActorId" value="researcher.felix" />
         </div>
         <button type="button" class="secondary" onclick="loadUserFbr()">Load FBR</button>
+        <div class="field" style="min-width:220px;">
+          <label>Receipt by FBR</label>
+          <input id="receiptFbrLookup" inputmode="numeric" maxlength="10" placeholder="10-digit FBR number" />
+        </div>
+        <button type="button" class="secondary" onclick="openReceiptByFbr()">Open Receipt</button>
       </div>
       <div class="preset-chips">
         <span class="muted">Sample Bookings:</span>
@@ -720,6 +738,10 @@ _HTML_PAGE = """<!DOCTYPE html>
         <button type="button" class="secondary" onclick="loadAccountingHealth()">Refresh Health</button>
         <button type="button" class="secondary" onclick="runReconcile()">Run Reconcile</button>
         <button type="button" class="ghost" onclick="loadExceptions()">Exceptions</button>
+        <div class="field" style="min-width:220px;">
+          <label>Filter Pending Queue</label>
+          <input id="pendingQueueFilter" type="search" placeholder="FBR, mode, or maker ID" oninput="applyPendingFilter()" />
+        </div>
       </div>
 
       <div id="actionBanner" class="status-banner hidden"></div>
@@ -1042,7 +1064,24 @@ _HTML_PAGE = """<!DOCTYPE html>
       const text = await resp.text();
       let body = text;
       try { body = JSON.parse(text); } catch (_) {}
+      if ([401, 403, 429].includes(resp.status)) {
+        const message = resp.status === 429
+          ? "Too many requests. Please wait before retrying."
+          : "Authentication or access was denied. Check your actor role and credentials.";
+        const bannerId = document.getElementById("usrStatusArea") && !document.getElementById("userView").classList.contains("hidden")
+          ? "usrStatusArea" : "actionBanner";
+        setStatusBanner(bannerId, "err", `<strong>HTTP ${resp.status}:</strong> ${message}`);
+      }
       return { status: resp.status, body };
+    }
+
+    function openReceiptByFbr() {
+      const fbr = document.getElementById("receiptFbrLookup").value.trim();
+      if (!/^[0-9]{10}$/.test(fbr)) {
+        setStatusBanner("usrStatusArea", "err", "Enter a valid 10-digit FBR number.");
+        return;
+      }
+      window.open(`/ui/receipts/by-fbr/${encodeURIComponent(fbr)}`, "_blank");
     }
 
     async function seedAndLoadFbr(preset = "INTRASTATE") {
@@ -1369,6 +1408,28 @@ _HTML_PAGE = """<!DOCTYPE html>
           </td>
         </tr>
       `).join("");
+      applyPendingFilter();
+    }
+
+    function applyPendingFilter() {
+      const filter = document.getElementById("pendingQueueFilter");
+      const tbody = document.getElementById("pendingBody");
+      if (!filter || !tbody) return;
+      const needle = filter.value.trim().toLowerCase();
+      let visible = 0;
+      tbody.querySelectorAll("tr").forEach(row => {
+        const matches = !needle || row.textContent.toLowerCase().includes(needle);
+        row.style.display = matches ? "" : "none";
+        if (matches) visible++;
+      });
+      if (needle && visible === 0) {
+        const empty = document.createElement("tr");
+        empty.id = "pendingFilterEmpty";
+        empty.innerHTML = '<td colspan="7" class="muted">No pending items match this filter.</td>';
+        tbody.appendChild(empty);
+      } else {
+        document.getElementById("pendingFilterEmpty")?.remove();
+      }
     }
 
     function selectTxn(id) {

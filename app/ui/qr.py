@@ -88,7 +88,6 @@ def _rs_remainder(data: list[int], ec_len: int) -> list[int]:
 def _select_version(byte_len: int) -> int:
     for version in range(1, 11):
         char_bits = 8 if version <= 9 else 16
-        header_bytes = (4 + char_bits + 7) // 8
         # Compute exact bit capacity: total_data_bytes * 8 >= 4 + char_bits + 8 * byte_len
         total_data_bytes = _RS_PARAMS_L[version][0]
         if 4 + char_bits + 8 * byte_len <= total_data_bytes * 8:

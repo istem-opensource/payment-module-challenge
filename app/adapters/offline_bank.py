@@ -1,5 +1,6 @@
-from typing import Any
+import re
 import uuid
+from typing import Any
 
 from app.adapters.base import (
     BasePaymentAdapter,
@@ -28,6 +29,29 @@ class OfflineBankAdapter(BasePaymentAdapter):
             config.get("allowed_methods", [m.value for m in OfflinePaymentMethod])
         )
 
+    @staticmethod
+    def _validate_instrument_ref(payment_method: OfflinePaymentMethod, instrument_ref: str) -> None:
+        if not instrument_ref:
+            raise ValueError("fund_ref_no (UTR / DD / PO / Credit Note reference) is required")
+
+        if payment_method == OfflinePaymentMethod.NEFT_RTGS:
+            if not re.fullmatch(r"(?=.{6,34}\Z)[A-Z0-9][A-Z0-9-]*", instrument_ref, re.ASCII):
+                raise ValueError(
+                    "NEFT/RTGS UTR must be 6-34 characters and contain letters, digits, or hyphens"
+                )
+        elif payment_method == OfflinePaymentMethod.DEMAND_DRAFT:
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{5,19}", instrument_ref, re.ASCII):
+                raise ValueError(
+                    "Demand Draft number must be 6-20 characters and contain letters, digits, or hyphens"
+                )
+        elif (
+            payment_method == OfflinePaymentMethod.PURCHASE_ORDER
+            and not re.fullmatch(r"[A-Z0-9][A-Z0-9/.-]{2,29}", instrument_ref, re.ASCII)
+        ):
+            raise ValueError(
+                "Purchase Order reference must be 3-30 characters and contain letters, digits, '/', '.', or '-'"
+            )
+
     async def initiate_payment(
         self, request: PaymentInitiationRequest
     ) -> PaymentInitiationResponse:
@@ -37,6 +61,7 @@ class OfflineBankAdapter(BasePaymentAdapter):
         instrument_ref = str(request.metadata.get("fund_ref_no", "")).strip()
         if not instrument_ref:
             raise ValueError("fund_ref_no (UTR / DD / PO / Credit Note reference) is required")
+        self._validate_instrument_ref(request.payment_method, instrument_ref)
 
         return PaymentInitiationResponse(
             transaction_id=request.transaction_id,

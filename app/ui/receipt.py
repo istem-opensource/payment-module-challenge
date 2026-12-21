@@ -360,7 +360,13 @@ def render_printable_receipt_html(receipt: FbrPaymentReceipt) -> str:
 <html lang="en"><head><meta charset="UTF-8" /><title>I-STEM Payment Receipt: {esc(receipt.receipt_number)}</title>
 <style>
   * {{ box-sizing: border-box; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }}
-  body {{ margin: 0; padding: 24px; background: #f3f6f9; color: #212529; }}
+  body {{ margin: 0; padding: 0 24px 24px; background: #f5f8fb; color: #212529; }}
+  .gov-topbar {{ background: #aadaff; color: #1c4073; padding: 6px 24px; margin: 0 -24px; font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; }}
+  .receipt-header {{ background: #fff; color: #1c4073; margin: 0 -24px; padding: 12px 24px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; }}
+  .brand-logo {{ font-size: 24px; font-weight: 800; }} .brand-logo span {{ color: #f1592a; }}
+  .receipt-nav {{ background: #fff; margin: 0 -24px 18px; padding: 8px 24px; border-bottom: 1px solid #eee; }}
+  .receipt-nav a {{ color: #505050; text-decoration: none; border: 1px solid #dce7ef; border-radius: 4px; padding: 6px 11px; font-size: 12px; }}
+  .receipt-footer {{ max-width: 860px; margin: 16px auto 0; background: #232c35; color: #fff; padding: 10px 14px; font-size: 12px; }} .receipt-footer a {{ color: #aadaff; }}
   .sheet {{ max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #cfd8e3; border-top: 4px solid #1f4e8c; border-radius: 4px; padding: 26px; }}
   .top {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1f4e8c; padding-bottom: 14px; gap: 16px; }}
   .title h1 {{ margin: 0 0 4px; font-size: 1.2rem; color: #1f4e8c; }}
@@ -382,8 +388,11 @@ def render_printable_receipt_html(receipt: FbrPaymentReceipt) -> str:
   .qr-code {{ font-family: monospace; font-size: 0.72rem; font-weight: 700; margin-top: 4px; }}
   .actions {{ max-width: 860px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }}
   button {{ background: #28a745; color: #fff; border: 1px solid #218838; padding: 8px 15px; border-radius: 4px; font-weight: 600; cursor: pointer; }}
-  @media print {{ body {{ background: #fff; padding: 0; }} .actions {{ display: none; }} .sheet {{ border: none; padding: 0; }} }}
+  @media print {{ body {{ background: #fff; padding: 0; }} .gov-topbar,.receipt-header,.receipt-nav,.receipt-footer,.actions {{ display: none; }} .sheet {{ border: none; padding: 0; }} }}
 </style></head><body>
+  <div class="gov-topbar"><span>Office of the Principal Scientific Adviser, Govt. of India</span><span>I-STEM Payment Receipt</span></div>
+  <div class="receipt-header"><div><div class="brand-logo">I-<span>S</span>TEM</div><strong>Indian Science Technology and Engineering facilities Map</strong></div></div>
+  <div class="receipt-nav"><a href="/ui">Back to Researcher Pay</a> <a href="/ui/simulator">Open Simulator</a></div>
   <div class="actions"><button onclick="window.print()">Print / Save PDF Receipt</button></div>
   <div class="sheet">
     <div class="top">
@@ -419,7 +428,9 @@ def render_printable_receipt_html(receipt: FbrPaymentReceipt) -> str:
       <div class="sign-box"><strong>Finance Checker / HOD</strong><div>Verified By: {esc(receipt.checker_id or 'Automated Webhook')}</div></div>
       <div class="sign-box"><strong>CRF Custodian &amp; Dispatch Note</strong><div>Quote FBR <code>{esc(receipt.fbr_number)}</code> and sample count on parcel.</div></div>
     </div>
-  </div></body></html>"""
+  </div>
+  <div class="receipt-footer">I-STEM Payment Sandbox &nbsp; <a href="/ui">Return to payment console</a></div>
+</body></html>"""
 
 
 def _get_receipt_service(request: Request) -> ReceiptService:

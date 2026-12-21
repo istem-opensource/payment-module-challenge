@@ -1,7 +1,9 @@
 import json
+import uuid
+from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
-import uuid
+
 import httpx
 
 from app.adapters.base import (
@@ -68,7 +70,8 @@ class OnlineGatewayAdapter(BasePaymentAdapter):
         self.api_secret = str(
             api_secret if api_secret is not None else config.get("api_secret", "") or ""
         ).strip()
-        self.timeout_seconds = float(config.get("timeout_seconds", timeout_seconds))
+        timeout = config.get("timeout_seconds", timeout_seconds)
+        self.timeout_seconds = float(Decimal(str(timeout)))
         self._transport = transport
 
     def _use_http_api(self) -> bool:

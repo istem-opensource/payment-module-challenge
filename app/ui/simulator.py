@@ -1,17 +1,17 @@
 import asyncio
 import base64
-from collections import deque
-from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
 import time
-from typing import Any, Literal
 import uuid
+from collections import deque
+from datetime import UTC, datetime
+from typing import Any, Literal
 
+import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
-import httpx
 from pydantic import BaseModel, Field
 
 from app.core.exceptions import get_correlation_id
@@ -21,7 +21,7 @@ simulator_router = APIRouter(tags=["Demo Simulator & Live Stream"])
 
 class DemoEvent(BaseModel):
     event_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    timestamp: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     category: str
     title: str
     status: str
@@ -104,7 +104,7 @@ def _build_signed_webhook(
     if provider == "razorpay":
         headers["X-Razorpay-Signature"] = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     elif provider == "cashfree":
-        signed_msg = f"{ts_str}.".encode("utf-8") + raw_body
+        signed_msg = f"{ts_str}.".encode() + raw_body
         headers["x-webhook-timestamp"] = ts_str
         headers["x-webhook-signature"] = base64.b64encode(hmac.new(secret.encode("utf-8"), signed_msg, hashlib.sha256).digest()).decode("utf-8")
     elif provider == "phonepe":
@@ -140,7 +140,7 @@ async def stream_live_events(request: Request, max_events: int | None = None) ->
                     sent += 1
                     if max_events is not None and sent >= max_events:
                         break
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": keepalive\n\n"
         finally:
             bus.unsubscribe(queue)
@@ -190,7 +190,7 @@ async def simulate_gateway_webhook(request: Request, sim: WebhookSimulationReque
     latency_ms = round((time.perf_counter() - t0) * 1000, 2)
     try:
         resp_body: Any = resp.json()
-    except Exception:
+    except json.JSONDecodeError:
         resp_body = resp.text
 
     cid = resp.headers.get("X-Correlation-ID")
@@ -204,20 +204,33 @@ async def simulate_gateway_webhook(request: Request, sim: WebhookSimulationReque
 
 
 SIMULATOR_HTML = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><title>I-STEM Live Webhook Simulator</title>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>I-STEM Live Webhook Simulator</title>
 <style>
-  body{margin:0;background:#0b1120;color:#f3f4f6;font-family:system-ui,sans-serif;padding:20px}
-  .grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
-  .card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:16px}
-  h1{font-size:1.2rem;margin:0 0 12px} h2{font-size:.9rem;color:#38bdf8;margin:0 0 10px;text-transform:uppercase}
+  :root{--sky:#aadaff;--navy:#1c4073;--search:#cae8ff;--page:#f5f8fb;--charcoal:#232c34;--border:#dce7ef;--blue:#337ab7;--green:#5cb85c;--footer:#232c35;--orange:#f1592a}
+  *{box-sizing:border-box} body{margin:0;background:var(--page);color:#29445b;font-family:'Roboto','Helvetica Neue',Helvetica,Arial,sans-serif}
+  .gov-topbar{background:var(--sky);color:var(--navy);padding:6px 24px;font-size:12px;font-weight:600;display:flex;justify-content:space-between}
+  header{background:#fff;border-bottom:1px solid #eee;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:14px}.brand-logo{font-size:24px;font-weight:800;color:var(--navy)}.brand-logo span{color:var(--orange)}
+  .brand h1{margin:0;font-size:17px;color:var(--navy)}.brand small{color:#60788b}
+  nav{border-bottom:1px solid #eee;background:#fff;padding:8px 24px}nav a{color:#505050;text-decoration:none;border:1px solid var(--border);border-radius:4px;padding:6px 11px;margin-right:6px;font-size:12px}
+  nav a.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  main{max-width:1180px;margin:18px auto 36px;padding:0 16px}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:8px;padding:16px}
+  h1{font-size:1.2rem;margin:0;color:var(--navy)} h2{font-size:.9rem;background:var(--navy);color:#fff;margin:-16px -16px 12px;padding:10px 16px;border-radius:7px 7px 0 0}
   .row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-  input,select{background:#0f172a;border:1px solid #1f2937;color:#f3f4f6;padding:8px;border-radius:6px;flex:1}
-  button{border:none;border-radius:6px;padding:8px 12px;font-weight:600;cursor:pointer;background:#38bdf8;color:#090d16}
-  button.ok{background:#22c55e} button.warn{background:#f59e0b} button.err{background:#ef4444;color:#fff}
-  pre{background:#070b14;border:1px solid #1f2937;padding:10px;border-radius:6px;font-size:.78rem;overflow:auto;max-height:220px}
-  .ev{background:#0f172a;border-left:3px solid #38bdf8;padding:8px;margin-bottom:8px;border-radius:4px;font-size:.82rem}
-  .ev.BLOCKED{border-left-color:#ef4444} .ev.SETTLED,.ev.READY{border-left-color:#22c55e}
+  input,select{background:#fff;border:1px solid #cbd8e3;color:#29445b;padding:8px;border-radius:4px;flex:1}
+  button{border:1px solid var(--blue);border-radius:4px;padding:8px 12px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}
+  button.ok{background:var(--green);border-color:#4cae4c} button.warn{background:#f0ad4e;border-color:#eea236} button.err{background:#c94a38;border-color:#b43f30}
+  pre{background:#f9f9f9;border:1px solid #e4e4e4;padding:10px;border-radius:4px;font-size:.78rem;overflow:auto;max-height:220px;color:#232c34}
+  .ev{background:#f9f9f9;border-left:3px solid var(--blue);padding:8px;margin-bottom:8px;border-radius:4px;font-size:.82rem}
+  .ev.BLOCKED{border-left-color:#c94a38}.ev.SETTLED,.ev.READY{border-left-color:var(--green)}
+  footer{background:var(--footer);color:#fff;padding:14px 24px;font-size:12px}footer a{color:var(--sky)}
+  @media(max-width:760px){header,.gov-topbar{padding-left:12px;padding-right:12px}.grid{grid-template-columns:1fr}.brand h1{font-size:14px}nav{padding:8px 12px}}
 </style></head><body>
+  <div class="gov-topbar"><span>Office of the Principal Scientific Adviser, Govt. of India</span><span>I-STEM Payment Services</span></div>
+  <header><div class="brand"><div class="brand-logo">I-<span>S</span>TEM</div><div><h1>Indian Science Technology and Engineering facilities Map</h1><small>Linking Researchers and Resources</small></div></div></header>
+  <nav><a href="/ui">Researcher Pay</a><a href="/ui" onclick="sessionStorage.setItem('uiTab','admin')">Custodian / Finance</a><a class="active" href="/ui/simulator">Simulator</a><a href="/docs">API Docs</a></nav>
+  <main>
   <h1>I-STEM FBR v1.0 Financial Clearinghouse &mdash; Live Operations Console (<span id="sseStatus">SSE: CONNECTING</span>)</h1>
   <div class="grid">
     <div class="card"><h2>1. Interactive Webhook Simulator</h2>
@@ -226,6 +239,8 @@ SIMULATOR_HTML = """<!DOCTYPE html>
       <div class="row"><button class="ok" onclick="fireWebhook('VALID_CAPTURED')">Valid Capture (200)</button><button class="warn" onclick="fireWebhook('PAYMENT_FAILED')">Gateway Failure</button><button class="err" onclick="fireWebhook('TAMPERED_HMAC')">Tampered HMAC (401)</button><button class="err" onclick="fireWebhook('REPLAY_ATTACK')">Stale Replay (401)</button></div>
       <pre id="simOutput">Ready...</pre>
     </div>
+    </main>
+    <footer>I-STEM Payment Sandbox &nbsp; <a href="/ui">Return to Researcher Pay</a></footer>
     <div class="card"><h2>2. Live SSE Event Stream</h2><div id="eventFeed"></div></div>
   </div>
   <div class="grid" style="margin-top:16px">
